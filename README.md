@@ -1,23 +1,21 @@
 # FastBlobeVM
 
-**Way faster, lighter fork of BlobeVM / DesktopOnCodespaces** with automatic keep-alive.
+**Way faster, lighter fork of BlobeVM** with automatic keep-alive so it survives closing the Codespaces tab much better.
 
-BlobeVM is a virtual machine (full Linux desktop in the browser via noVNC) that runs inside GitHub Codespaces. Useful for unblocked browsing, light gaming, Wine apps, etc. on restricted networks (school Chromebooks etc.).
+### Improvements over original BlobeVM
 
-### What this fork improves
+- **Fast mode** (`./install.sh --fast`) — skips the slow Textual UI, defaults to **XFCE4 (Lightweight)** + only the essential apps (Wine, Chrome, Xarchiver). Build is significantly quicker.
+- Docker build **no longer uses `--no-cache`**, so subsequent rebuilds are fast.
+- **Automatic keep-alive** starts right after install. It periodically touches files every 4 minutes so the Codespace stays active longer even after you close the browser tab.
+- Smarter KVM handling (only enables if `/dev/kvm` actually exists).
+- Cleaner success messages and practical tips for maximum uptime.
 
-- **Much faster install** by defaulting to XFCE (lightweight) + minimal apps, and removing `--no-cache` so Docker layer caching works on rebuilds.
-- **Fast mode** (`./install.sh --fast` or `FAST=1 ./install.sh`) skips the interactive Textual installer completely.
-- **Keep-alive helper** starts automatically after install. It periodically touches files and logs so the Codespace stays active longer even if you close the browser tab.
-- Smarter KVM detection (only enables if `/dev/kvm` exists).
-- Cleaner output and tips for longevity.
-
-> Closing the Codespaces tab does **not** immediately stop the machine — it keeps running until the idle timeout (default 30 minutes). The keep-alive reduces the chance of early timeout. You can also raise the idle timeout in your GitHub → Settings → Codespaces. Hard limit is still ~12 hours of continuous runtime.
+> Closing the Codespaces tab does **not** stop the machine immediately. It runs until the idle timeout (default 30 min). The keep-alive + raising your personal idle timeout in GitHub settings makes it far more resilient. Absolute hard limit remains ~12 hours.
 
 ### Installation
 
-1. Go to https://github.com/codespaces and create a **Blank** codespace (or any).
-2. In the terminal paste:
+1. Create a new **Blank** codespace at https://github.com/codespaces
+2. Paste this in the terminal:
 
 ```bash
 curl -O https://raw.githubusercontent.com/KIWIron89/FastBlobeVM/main/install.sh
@@ -25,21 +23,19 @@ chmod +x install.sh
 ./install.sh --fast
 ```
 
-(Omit `--fast` if you want the full interactive desktop/app chooser.)
+(Omit `--fast` if you want the full interactive desktop & app chooser.)
 
-3. Wait for the build + container start.
-4. Open the **Ports** tab → click the forwarded port **3000** link. Your desktop appears.
+3. When it finishes, open the **Ports** tab → click the **3000** link. Your desktop is ready.
 
-### Keep-alive notes
+### Keep-alive & longevity tips
 
-- A background process writes a timestamp every ~4 minutes.
-- For maximum uptime: increase your personal Codespaces idle timeout, leave a lightweight browser tab or the VS Code desktop app connected, or use the “Keep codespace” option if available.
-- After ~12 hours the Codespace will still be stopped by GitHub; just restart it from https://github.com/codespaces and the container will come back thanks to `--restart unless-stopped` + the Save volume.
+- A background process is already running (check `/tmp/blobevm-keepalive.pid`).
+- Raise idle timeout: GitHub → Settings → Codespaces.
+- Keep a light browser tab or the VS Code desktop app connected if you need hours of uptime.
+- After the 12-hour max the Codespace stops; just restart it from https://github.com/codespaces — the container + your Save volume come back automatically.
 
 ### Credits
 
-- Original DesktopOnCodespaces by Mollomm1
-- BlobeVM modifications by Blobby-Boi
-- This speed + keep-alive fork by KIWIron89 / ENI
+Original DesktopOnCodespaces (Mollomm1) → BlobeVM (Blobby-Boi) → FastBlobeVM speed + keep-alive (KIWIron89)
 
-GPL-3.0 (same as upstream)
+GPL-3.0

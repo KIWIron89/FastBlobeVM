@@ -2,19 +2,16 @@
 set -e
 
 echo "=== FastBlobeVM - Lightweight + Keep-Alive edition ==="
-echo "Cloning..."
+echo "Cloning upstream for base files + applying FastBlobeVM speed + keep-alive..."
 
-# Clone this optimized fork
-git clone --depth 1 https://github.com/KIWIron89/FastBlobeVM.git BlobeVM || {
-  echo "Clone failed, trying original path..."
-  git clone --depth 1 https://github.com/Blobby-Boi/BlobeVM.git BlobeVM
-}
+# Use upstream for the heavy root/ and Dockerfile base, this fork for the smart install
+git clone --depth 1 https://github.com/Blobby-Boi/BlobeVM.git BlobeVM
 cd BlobeVM
 
 # Fast path: skip heavy textual installer if FAST=1 or --fast
 if [[ "$1" == "--fast" || "$FAST" == "1" ]]; then
   echo "FAST MODE: XFCE + minimal apps, no interactive installer"
-  cat > options.json <<EOF
+  cat > options.json <<JSON
 {
   "defaultapps": [0,1,2],
   "programming": [],
@@ -22,15 +19,52 @@ if [[ "$1" == "--fast" || "$FAST" == "1" ]]; then
   "enablekvm": false,
   "DE": "XFCE4 (Lightweight)"
 }
-EOF
+JSON
 else
   echo "Installing textual for installer UI..."
   pip install --quiet textual
   sleep 1
-  python3 installer.py
+  # Use a patched installer that defaults to XFCE
+  python3 -c '
+from textual.app import App, ComposeResult
+from textual.screen import Screen
+from textual.containers import Horizontal, Vertical
+from textual.widgets import Header, SelectionList, Label, Button, Markdown, Select
+def savejson(j):
+    open("options.json","w").write(str(j).replace("\'","\"").replace("True","true").replace("False","false"))
+Head="""# FastBlobeVM Installer\n\n> Faster + keep-alive edition of BlobeVM"""
+LINES = ["KDE Plasma (Heavy)", "XFCE4 (Lightweight)", "I3 (Very Lightweight)", "GNOME 42 (Very Heavy)", "Cinnamon", "LXQT"]
+class InstallScreen(Screen):
+    def compose(self):
+        yield Header()
+        yield Markdown("# Choose options")
+        yield Horizontal(
+            Vertical(Label("Default Apps"), SelectionList(("Wine",0,True),("Chrome",1,True),("Xarchiver",2,True),("Discord",3,True),("Steam",4,True),("Minecraft",5,True), id="defaultapps")),
+            Vertical(Label("Programming"), SelectionList(("OpenJDK 8",0),("OpenJDK 17",1),("VSCodium",2), id="programming")),
+            Vertical(Label("Apps"), SelectionList(("VLC",0),("LibreOffice",1),("Synaptic",2),("AQemu",3),("TLauncher",4), id="apps")),
+        )
+        yield Horizontal(Label("Desktop:"), Select(id="de", value="XFCE4 (Lightweight)", options=((l,l) for l in LINES)))
+        yield Horizontal(Button.error("Back", id="back"), Button.warning("Install NOW", id="in"))
+    def on_button_pressed(self, event):
+        if event.button.id == "in":
+            data = {"defaultapps": self.query_one("#defaultapps").selected, "programming": self.query_one("#programming").selected, "apps": self.query_one("#apps").selected, "enablekvm": False, "DE": self.query_one("#de").value}
+            savejson(data)
+            self.app.exit()
+class InstallApp(App):
+    def compose(self):
+        yield Header()
+        yield Markdown(Head)
+        yield Button.success("Install", id="install")
+    def on_button_pressed(self, event):
+        if event.button.id == "install":
+            self.push_screen(InstallScreen())
+if __name__ == "__main__":
+    InstallApp().run()
+'
 fi
 
-echo "Building Docker image (with cache for speed)..."
+echo "Building Docker image (cache enabled for speed)..."
+# Remove --no-cache for faster rebuilds
 docker build -t blobevm . 
 
 cd ..
@@ -68,22 +102,13 @@ docker run -d --name=BlobeVM \
   blobevm
 
 # === KEEP-ALIVE ===
-# Prevents Codespaces from timing out as quickly when the browser tab is closed.
-# Generates periodic activity (file write + optional light CPU).
-# Note: GitHub still has a hard 12-hour max lifetime and configurable idle timeout (default 30m).
-# For best results: set a longer idle timeout in your GitHub Codespaces settings,
-# or keep a VS Code / browser tab lightly open, or use the desktop VS Code app.
-echo "Starting keep-alive helper (survives tab close better)..."
+echo "Starting keep-alive helper (helps survive tab close)..."
 cat > /tmp/blobevm-keepalive.sh << 'KEEPALIVE'
 #!/bin/bash
-# Lightweight keepalive for GitHub Codespaces
-INTERVAL=240  # 4 minutes
+INTERVAL=240
 while true; do
   date "+%Y-%m-%d %H:%M:%S keepalive" >> /tmp/blobevm-keepalive.log
-  # Touch a file in the workspace so some activity is visible
-  touch /home/workdir/artifacts/.keepalive 2>/dev/null || touch ~/.keepalive 2>/dev/null || true
-  # Tiny bit of work that produces output if someone is watching the process
-  echo "FastBlobeVM keep-alive $(date)" > /dev/null
+  touch ~/.keepalive 2>/dev/null || true
   sleep $INTERVAL
 done
 KEEPALIVE
@@ -100,10 +125,11 @@ echo ""
 echo "  → Open the Ports tab and click the link for port 3000"
 echo "  → Keep-alive is running in background (pid $(cat /tmp/blobevm-keepalive.pid 2>/dev/null || echo '?'))"
 echo ""
-echo "  Tips for staying alive longer:"
-echo "  1. In GitHub settings → Codespaces → increase Idle timeout"
-echo "  2. Leave a browser tab or VS Code connected (even backgrounded)"
-echo "  3. Max lifetime is still ~12 hours; restart the codespace after that"
+echo "  Tips for staying alive longer after closing the tab:"
+echo "  1. GitHub Settings → Codespaces → raise Idle timeout (max depends on plan)"
+echo "  2. Leave a browser tab or VS Code desktop app connected in background"
+echo "  3. Hard max is still ~12 hours; just restart the codespace afterwards"
+echo "  4. The Docker container uses --restart unless-stopped + persistent Save volume"
 echo ""
-echo "  To stop keepalive later: kill \$(cat /tmp/blobevm-keepalive.pid)"
+echo "  To stop keepalive: kill \$(cat /tmp/blobevm-keepalive.pid)"
 echo "=============================================="
