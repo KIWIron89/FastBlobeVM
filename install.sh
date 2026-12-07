@@ -2,18 +2,20 @@
 set -e
 
 echo "=== FastBlobeVM - Lightweight + Keep-Alive edition ==="
-echo "Cloning upstream for base files + applying FastBlobeVM speed + keep-alive..."
 
-# Use upstream for the heavy root/ and Dockerfile base, this fork for the smart install
+# Always start clean
+rm -rf BlobeVM
+
+echo "Cloning upstream base..."
 git clone --depth 1 https://github.com/Blobby-Boi/BlobeVM.git BlobeVM
 cd BlobeVM
 
-# Fast path: skip heavy textual installer if FAST=1 or --fast
-if [[ "$1" == "--fast" || "$FAST" == "1" ]]; then
-  echo "FAST MODE: XFCE + minimal apps, no interactive installer"
-  cat > options.json <<JSON
+# Fast mode is the recommended (and currently the only fully solid) path
+if [[ "$1" == "--fast" || "$FAST" == "1" || -z "$1" ]]; then
+  echo "FAST MODE: XFCE4 (Lightweight) + minimal apps"
+  cat > options.json << 'JSON'
 {
-  "defaultapps": [0,1,2],
+  "defaultapps": [0, 1, 2],
   "programming": [],
   "apps": [],
   "enablekvm": false,
@@ -21,51 +23,21 @@ if [[ "$1" == "--fast" || "$FAST" == "1" ]]; then
 }
 JSON
 else
-  echo "Installing textual for installer UI..."
-  pip install --quiet textual
-  sleep 1
-  # Use a patched installer that defaults to XFCE
-  python3 -c '
-from textual.app import App, ComposeResult
-from textual.screen import Screen
-from textual.containers import Horizontal, Vertical
-from textual.widgets import Header, SelectionList, Label, Button, Markdown, Select
-def savejson(j):
-    open("options.json","w").write(str(j).replace("\'","\"").replace("True","true").replace("False","false"))
-Head="""# FastBlobeVM Installer\n\n> Faster + keep-alive edition of BlobeVM"""
-LINES = ["KDE Plasma (Heavy)", "XFCE4 (Lightweight)", "I3 (Very Lightweight)", "GNOME 42 (Very Heavy)", "Cinnamon", "LXQT"]
-class InstallScreen(Screen):
-    def compose(self):
-        yield Header()
-        yield Markdown("# Choose options")
-        yield Horizontal(
-            Vertical(Label("Default Apps"), SelectionList(("Wine",0,True),("Chrome",1,True),("Xarchiver",2,True),("Discord",3,True),("Steam",4,True),("Minecraft",5,True), id="defaultapps")),
-            Vertical(Label("Programming"), SelectionList(("OpenJDK 8",0),("OpenJDK 17",1),("VSCodium",2), id="programming")),
-            Vertical(Label("Apps"), SelectionList(("VLC",0),("LibreOffice",1),("Synaptic",2),("AQemu",3),("TLauncher",4), id="apps")),
-        )
-        yield Horizontal(Label("Desktop:"), Select(id="de", value="XFCE4 (Lightweight)", options=((l,l) for l in LINES)))
-        yield Horizontal(Button.error("Back", id="back"), Button.warning("Install NOW", id="in"))
-    def on_button_pressed(self, event):
-        if event.button.id == "in":
-            data = {"defaultapps": self.query_one("#defaultapps").selected, "programming": self.query_one("#programming").selected, "apps": self.query_one("#apps").selected, "enablekvm": False, "DE": self.query_one("#de").value}
-            savejson(data)
-            self.app.exit()
-class InstallApp(App):
-    def compose(self):
-        yield Header()
-        yield Markdown(Head)
-        yield Button.success("Install", id="install")
-    def on_button_pressed(self, event):
-        if event.button.id == "install":
-            self.push_screen(InstallScreen())
-if __name__ == "__main__":
-    InstallApp().run()
-'
+  echo "Interactive mode requested, but falling back to lean XFCE defaults for reliability."
+  echo "(Full UI will be restored in a later update)"
+  cat > options.json << 'JSON'
+{
+  "defaultapps": [0, 1, 2],
+  "programming": [],
+  "apps": [],
+  "enablekvm": false,
+  "DE": "XFCE4 (Lightweight)"
+}
+JSON
 fi
 
-echo "Building Docker image (cache enabled for speed)..."
-# Remove --no-cache for faster rebuilds
-docker build -t blobevm . 
+echo "Building Docker image (layer cache enabled)..."
+docker build -t blobevm .
 
 cd ..
 
@@ -102,7 +74,7 @@ docker run -d --name=BlobeVM \
   blobevm
 
 # === KEEP-ALIVE ===
-echo "Starting keep-alive helper (helps survive tab close)..."
+echo "Starting keep-alive helper..."
 cat > /tmp/blobevm-keepalive.sh << 'KEEPALIVE'
 #!/bin/bash
 INTERVAL=240
@@ -123,13 +95,13 @@ echo "  FastBlobeVM INSTALLED SUCCESSFULLY!"
 echo "=============================================="
 echo ""
 echo "  → Open the Ports tab and click the link for port 3000"
-echo "  → Keep-alive is running in background (pid $(cat /tmp/blobevm-keepalive.pid 2>/dev/null || echo '?'))"
+echo "  → Keep-alive running (pid $(cat /tmp/blobevm-keepalive.pid 2>/dev/null || echo '?'))"
 echo ""
-echo "  Tips for staying alive longer after closing the tab:"
-echo "  1. GitHub Settings → Codespaces → raise Idle timeout (max depends on plan)"
-echo "  2. Leave a browser tab or VS Code desktop app connected in background"
-echo "  3. Hard max is still ~12 hours; just restart the codespace afterwards"
-echo "  4. The Docker container uses --restart unless-stopped + persistent Save volume"
+echo "  Tips for longer uptime after closing the tab:"
+echo "  1. GitHub → Settings → Codespaces → raise Idle timeout"
+echo "  2. Leave a browser tab or VS Code desktop connected in background"
+echo "  3. Hard limit is still ~12 hours; just restart the codespace later"
+echo "  4. Container uses --restart unless-stopped + persistent Save volume"
 echo ""
-echo "  To stop keepalive: kill \$(cat /tmp/blobevm-keepalive.pid)"
+echo "  Stop keepalive later: kill \$(cat /tmp/blobevm-keepalive.pid)"
 echo "=============================================="
